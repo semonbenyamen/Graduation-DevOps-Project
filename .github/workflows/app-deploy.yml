@@ -3,7 +3,7 @@ name: Track System Application Pipeline
 on:
   pull_request:
     branches:
-      - master
+      - main
     paths:
       - "backend/**"
       - "frontend/**"
@@ -12,7 +12,7 @@ on:
 
   push:
     branches:
-      - master
+      - main
     paths:
       - "backend/**"
       - "frontend/**"
@@ -120,7 +120,7 @@ jobs:
       # -------------------------------------------------------
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
         with:
           version: latest
 
@@ -229,7 +229,7 @@ jobs:
     if: >
       vars.ENABLE_AWS_DEPLOYMENT == 'true' &&
       github.event_name == 'push' &&
-      github.ref == 'refs/heads/master'
+      github.ref == 'refs/heads/main'
 
     steps:
 

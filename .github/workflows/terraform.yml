@@ -3,14 +3,14 @@ name: Terraform Infrastructure Pipeline
 on:
   pull_request:
     branches:
-      - master
+      - main
     paths:
       - "infra/**"
       - ".github/workflows/terraform.yml"
 
   push:
     branches:
-      - master
+      - main
     paths:
       - "infra/**"
       - ".github/workflows/terraform.yml"
@@ -288,7 +288,7 @@ jobs:
       - name: Terraform Apply
         if: >
           github.event_name == 'push' &&
-          github.ref == 'refs/heads/master'
+          github.ref == 'refs/heads/main'
         run: terraform apply -input=false -auto-approve tfplan
 
 
