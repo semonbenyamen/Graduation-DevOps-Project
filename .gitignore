@@ -1,0 +1,60 @@
+# ============================================================
+# Terraform
+# ============================================================
+
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# Terraform CLI local files
+.terraformrc
+terraform.rc
+
+# Real backend configuration
+backend.hcl
+
+# Keep the example backend configuration
+!backend.hcl.example
+
+
+# ============================================================
+# Node.js
+# ============================================================
+
+**/node_modules/
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+
+
+# ============================================================
+# Frontend Build
+# ============================================================
+
+**/dist/
+
+
+# ============================================================
+# Environment / Secrets
+# ============================================================
+
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+
+
+# ============================================================
+# Operating System / IDE
+# ============================================================
+
+.DS_Store
+Thumbs.db
+
+.idea/
+.vscode/

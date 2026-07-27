@@ -1,0 +1,385 @@
+name: Track System Application Pipeline
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "track-system/**"
+      - ".github/workflows/app-deploy.yml"
+
+  push:
+    branches:
+      - master
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "track-system/**"
+      - ".github/workflows/app-deploy.yml"
+
+  workflow_dispatch:
+
+
+# ============================================================
+# GLOBAL SETTINGS
+# ============================================================
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-central-1
+
+  EKS_CLUSTER_NAME: track-system-dev-eks
+
+  FRONTEND_ECR_REPOSITORY: track-system-frontend
+  BACKEND_ECR_REPOSITORY: track-system-backend
+
+  HELM_RELEASE_NAME: track-system
+  HELM_CHART_PATH: ./track-system
+  KUBERNETES_NAMESPACE: track-system
+
+
+jobs:
+
+  # ==========================================================
+  # JOB 1 — APPLICATION VALIDATION
+  #
+  # This job can run without an AWS account.
+  # ==========================================================
+
+  validate:
+    name: Validate Application
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # -------------------------------------------------------
+      # Checkout
+      # -------------------------------------------------------
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+
+      # -------------------------------------------------------
+      # Node.js
+      # -------------------------------------------------------
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+
+      # -------------------------------------------------------
+      # Backend dependencies
+      # -------------------------------------------------------
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: npm ci
+
+
+      # -------------------------------------------------------
+      # Frontend dependencies
+      # -------------------------------------------------------
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+
+      # -------------------------------------------------------
+      # Frontend production build
+      # -------------------------------------------------------
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
+
+
+      # -------------------------------------------------------
+      # Validate backend syntax
+      # -------------------------------------------------------
+
+      - name: Check Backend Syntax
+        working-directory: backend
+        run: node --check app.js
+
+
+      # -------------------------------------------------------
+      # Install Helm
+      # -------------------------------------------------------
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: latest
+
+
+      # -------------------------------------------------------
+      # Helm chart validation
+      # -------------------------------------------------------
+
+      - name: Helm Lint
+        run: helm lint ./track-system
+
+
+      - name: Helm Template Validation
+        run: |
+          helm template track-system ./track-system \
+            --namespace track-system \
+            > rendered-manifests.yaml
+
+
+      # -------------------------------------------------------
+      # Store rendered Kubernetes YAML
+      # -------------------------------------------------------
+
+      - name: Upload Rendered Kubernetes Manifests
+        uses: actions/upload-artifact@v6
+        with:
+          name: rendered-kubernetes-manifests
+          path: rendered-manifests.yaml
+          retention-days: 7
+
+
+
+  # ==========================================================
+  # JOB 2 — DOCKER BUILD
+  #
+  # Builds both application images locally on the GitHub
+  # runner. No AWS push occurs in this job.
+  # ==========================================================
+
+  docker-build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+
+    needs:
+      - validate
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+
+      # Git commit SHA is used as the Docker image tag.
+      - name: Set Image Tag
+        shell: bash
+        run: |
+          echo "IMAGE_TAG=${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+
+      # -------------------------------------------------------
+      # Backend Docker Image
+      # -------------------------------------------------------
+
+      - name: Build Backend Docker Image
+        run: |
+          docker build \
+            -t track-system-backend:${IMAGE_TAG} \
+            ./backend
+
+
+      # -------------------------------------------------------
+      # Frontend Docker Image
+      # -------------------------------------------------------
+
+      - name: Build Frontend Docker Image
+        run: |
+          docker build \
+            -t track-system-frontend:${IMAGE_TAG} \
+            ./frontend
+
+
+      # -------------------------------------------------------
+      # Verify images
+      # -------------------------------------------------------
+
+      - name: List Docker Images
+        run: docker images
+
+
+
+  # ==========================================================
+  # JOB 3 — ECR PUSH + EKS DEPLOYMENT
+  #
+  # Requires a real AWS account.
+  #
+  # This job only runs on push to master.
+  # ==========================================================
+
+  deploy:
+    name: Push to ECR and Deploy to EKS
+    runs-on: ubuntu-latest
+
+    needs:
+      - docker-build
+
+    if: >
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/master'
+
+    steps:
+
+      # -------------------------------------------------------
+      # Checkout
+      # -------------------------------------------------------
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+
+      # -------------------------------------------------------
+      # AWS Authentication
+      # -------------------------------------------------------
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+
+      # -------------------------------------------------------
+      # ECR Login
+      # -------------------------------------------------------
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+
+      # -------------------------------------------------------
+      # Build + Push Backend with Git SHA
+      # -------------------------------------------------------
+
+      - name: Build and Push Backend
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+          docker build \
+            -t ${ECR_REGISTRY}/${BACKEND_ECR_REPOSITORY}:${IMAGE_TAG} \
+            ./backend
+
+          docker push \
+            ${ECR_REGISTRY}/${BACKEND_ECR_REPOSITORY}:${IMAGE_TAG}
+
+
+      # -------------------------------------------------------
+      # Build + Push Frontend with Git SHA
+      # -------------------------------------------------------
+
+      - name: Build and Push Frontend
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+          docker build \
+            -t ${ECR_REGISTRY}/${FRONTEND_ECR_REPOSITORY}:${IMAGE_TAG} \
+            ./frontend
+
+          docker push \
+            ${ECR_REGISTRY}/${FRONTEND_ECR_REPOSITORY}:${IMAGE_TAG}
+
+
+      # -------------------------------------------------------
+      # Authenticate with EKS
+      # -------------------------------------------------------
+
+      - name: Configure kubectl for EKS
+        run: |
+          aws eks update-kubeconfig \
+            --region "${AWS_REGION}" \
+            --name "${EKS_CLUSTER_NAME}"
+
+
+      # -------------------------------------------------------
+      # Install Helm
+      # -------------------------------------------------------
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: latest
+
+
+      # -------------------------------------------------------
+      # Retrieve Terraform outputs
+      #
+      # These values should later be supplied from the
+      # provisioned AWS infrastructure.
+      # -------------------------------------------------------
+
+      - name: Set Deployment Values
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+
+        shell: bash
+        run: |
+          echo "BACKEND_IMAGE=${ECR_REGISTRY}/${BACKEND_ECR_REPOSITORY}" >> "$GITHUB_ENV"
+
+          echo "FRONTEND_IMAGE=${ECR_REGISTRY}/${FRONTEND_ECR_REPOSITORY}" >> "$GITHUB_ENV"
+
+
+      # -------------------------------------------------------
+      # Helm Upgrade / Install
+      #
+      # Git SHA is passed dynamically to force a Kubernetes
+      # rolling update whenever new images are published.
+      # -------------------------------------------------------
+
+      - name: Deploy Track System with Helm
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+          helm upgrade \
+            --install "${HELM_RELEASE_NAME}" \
+            "${HELM_CHART_PATH}" \
+            --namespace "${KUBERNETES_NAMESPACE}" \
+            --create-namespace \
+            --set backend.image.repository="${BACKEND_IMAGE}" \
+            --set backend.image.tag="${IMAGE_TAG}" \
+            --set frontend.image.repository="${FRONTEND_IMAGE}" \
+            --set frontend.image.tag="${IMAGE_TAG}" \
+            --set aws.region="${AWS_REGION}" \
+            --set aws.rdsEndpoint="${{ secrets.RDS_ENDPOINT }}" \
+            --set aws.databaseSecretArn="${{ secrets.DATABASE_SECRET_ARN }}" \
+            --wait \
+            --timeout 10m
+
+
+      # -------------------------------------------------------
+      # Verify Kubernetes Deployment
+      # -------------------------------------------------------
+
+      - name: Verify Kubernetes Pods
+        run: |
+          kubectl get pods \
+            -n "${KUBERNETES_NAMESPACE}"
+
+
+      - name: Verify Kubernetes Services
+        run: |
+          kubectl get services \
+            -n "${KUBERNETES_NAMESPACE}"
+
+
+      - name: Verify Kubernetes Ingress
+        run: |
+          kubectl get ingress \
+            -n "${KUBERNETES_NAMESPACE}"

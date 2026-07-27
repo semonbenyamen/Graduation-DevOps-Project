@@ -1,0 +1,11 @@
+bucket = "REPLACE_WITH_BOOTSTRAP_BUCKET_NAME"
+
+key = "track-system/dev/terraform.tfstate"
+
+region = "eu-central-1"
+
+dynamodb_table = "track-system-dev-terraform-locks"
+
+use_lockfile = true
+
+encrypt = true

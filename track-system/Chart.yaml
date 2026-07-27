@@ -1,0 +1,6 @@
+apiVersion: v2
+name: track-system
+description: Helm chart for deploying the Track System frontend and backend on Amazon EKS with Amazon RDS and AWS Secrets Manager.
+type: application
+version: 0.2.0
+appVersion: "1.0.0"

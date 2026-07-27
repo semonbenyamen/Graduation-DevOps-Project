@@ -1,0 +1,124 @@
+# ============================================================
+# TRACK SYSTEM HELM VALUES
+# ============================================================
+
+namespace: "track-system"
+
+global:
+  nameOverride: ""
+  fullnameOverride: ""
+
+
+# ============================================================
+# AWS CONFIGURATION
+# ============================================================
+
+aws:
+  region: "eu-central-1"
+
+  # Filled after Terraform provisions AWS infrastructure.
+  rdsEndpoint: "REPLACE_WITH_RDS_ENDPOINT"
+
+  # ARN returned by Terraform output: database_secret_arn
+  databaseSecretArn: "REPLACE_WITH_DATABASE_SECRET_ARN"
+
+
+# ============================================================
+# BACKEND
+# ============================================================
+
+backend:
+  enabled: true
+
+  replicaCount: 2
+
+  image:
+    repository: "REPLACE_WITH_BACKEND_ECR_REPOSITORY"
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8000
+
+  serviceAccount:
+    create: true
+    name: "track-system-backend"
+
+  env:
+    port: 8000
+    dbPort: 5432
+    dbSsl: "true"
+
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+
+# ============================================================
+# FRONTEND
+# ============================================================
+
+frontend:
+  enabled: true
+
+  replicaCount: 2
+
+  image:
+    repository: "REPLACE_WITH_FRONTEND_ECR_REPOSITORY"
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+
+# ============================================================
+# AWS SECRETS MANAGER
+# ============================================================
+
+awsSecrets:
+  enabled: true
+
+  providerClassName: "track-system-aws-secrets"
+
+  kubernetesSecretName: "track-system-backend-runtime"
+
+
+# ============================================================
+# AWS APPLICATION LOAD BALANCER
+# ============================================================
+
+ingress:
+  enabled: true
+
+  className: "alb"
+
+  annotations:
+    alb.ingress.kubernetes.io/scheme: "internet-facing"
+    alb.ingress.kubernetes.io/target-type: "ip"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+
+  # Leave empty until a real Route 53 domain is available.
+  host: ""
