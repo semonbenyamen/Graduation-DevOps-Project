@@ -124,7 +124,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"app\", pod=~\".*backend.*\"}[5m])) by (pod)",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{container=~\".*(backend|frontend).*\"}[5m])) by (container)",
           "legendFormat": "{{pod}}",
           "range": true,
           "refId": "A"
@@ -162,7 +162,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(container_memory_working_set_bytes{namespace=\"app\", pod=~\".*(backend|database|postgres).*\"}) by (pod)",
+          "expr": "sum(container_memory_working_set_bytes{container=~\".*(backend|frontend).*\"}) by (container)",
           "legendFormat": "{{pod}}",
           "range": true,
           "refId": "A"
@@ -200,7 +200,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace=\"app\", persistentvolumeclaim=\"db-pvc\"}",
+          "expr": "kube_persistentvolumeclaim_resource_requests_storage_bytes{persistentvolumeclaim=\"db-pvc\"}",
           "legendFormat": "Storage Capacity (Bytes)",
           "range": true,
           "refId": "A"

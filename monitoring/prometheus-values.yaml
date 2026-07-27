@@ -1,0 +1,78 @@
+# ============================================================
+# TRACK SYSTEM - PROMETHEUS CONFIGURATION
+# ============================================================
+
+forceNamespace: "monitoring"
+
+# Alertmanager is not required for the project dashboard.
+alertmanager:
+  enabled: false
+
+# Required to provide Kubernetes object metrics such as PVC data.
+kube-state-metrics:
+  enabled: true
+
+# Required for Kubernetes node metrics.
+prometheus-node-exporter:
+  enabled: true
+
+# Pushgateway is not required by the Track System application.
+prometheus-pushgateway:
+  enabled: false
+
+
+# ============================================================
+# PROMETHEUS SERVER
+# ============================================================
+
+server:
+  # Give the Prometheus server a predictable Kubernetes name
+  # so Grafana can reach it using cluster DNS.
+  fullnameOverride: "track-system-prometheus"
+
+  service:
+    enabled: true
+    type: ClusterIP
+    servicePort: 80
+
+  # Persistence can be enabled later on the real EKS cluster.
+  persistence:
+    enabled: false
+
+  retention: "7d"
+
+
+# ============================================================
+# TRACK SYSTEM BACKEND SCRAPING
+# ============================================================
+#
+# The dashboard supplied with the assignment queries:
+#
+#   up{job="track-system"}
+#
+# Therefore the Prometheus job MUST be called track-system.
+#
+# The Kubernetes backend service is:
+#
+#   backend
+#
+# in namespace:
+#
+#   track-system
+#
+# and exposes metrics on port 8000.
+# ============================================================
+
+scrapeConfigs:
+  track-system:
+    enabled: true
+    job_name: "track-system"
+
+    metrics_path: /metrics
+
+    scrape_interval: 15s
+    scrape_timeout: 10s
+
+    static_configs:
+      - targets:
+          - "backend.track-system.svc.cluster.local:8000"
