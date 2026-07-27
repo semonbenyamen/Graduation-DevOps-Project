@@ -227,6 +227,7 @@ jobs:
       - docker-build
 
     if: >
+      vars.ENABLE_AWS_DEPLOYMENT == 'true' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/master'
 

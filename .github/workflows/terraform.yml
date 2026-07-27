@@ -139,6 +139,9 @@ jobs:
     needs:
       - validate
 
+    # AWS operations are disabled until a real AWS account is available.
+    if: vars.ENABLE_AWS_DEPLOYMENT == 'true'
+
     defaults:
       run:
         working-directory: infra
